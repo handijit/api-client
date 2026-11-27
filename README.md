@@ -385,9 +385,15 @@ names the fields. Fix the schema or the service; do not catch and ignore it.
 
 ```sh
 npm install
-npm run verify   # lint + format, type-check, 326 tests with 100% coverage, build,
-                 # entry import check, size budgets, publint + attw
+npm run verify      # lint + format, type-check, 326 tests with 100% coverage, build,
+                    # entry import check, size budgets, publint + attw
+npm run test:smoke  # install the packed tarball in a clean project and load every entry
 ```
+
+The ESLint, Prettier, TypeScript and Vitest settings come from
+[`@handijitcom/config`](https://github.com/handijit/config)'s library presets; `eslint.config.mjs`
+adds only the platform and entry-boundary rules. CI runs the gate on Node 24 (the engines floor)
+and 26 (the Active LTS).
 
 ## Releasing
 
