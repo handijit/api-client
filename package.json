@@ -1,0 +1,142 @@
+{
+  "name": "@handijitcom/api-client",
+  "version": "1.0.0",
+  "description": "A typed, validated fetch client for Han Dijit services: RFC 9457 problem details as a typed error model that survives IPC, cookie (same-origin BFF) and bearer-token transports with a single-flight refresh, PKCE helpers and semantic version rules. Runs in Node, Electron and the browser on fetch and WebCrypto alone.",
+  "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/handijit/api-client.git"
+  },
+  "homepage": "https://github.com/handijit/api-client#readme",
+  "bugs": {
+    "url": "https://github.com/handijit/api-client/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./build/index.cjs",
+  "module": "./build/index.mjs",
+  "types": "./build/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./build/index.d.mts",
+        "default": "./build/index.mjs"
+      },
+      "require": {
+        "types": "./build/index.d.ts",
+        "default": "./build/index.cjs"
+      },
+      "default": "./build/index.mjs"
+    },
+    "./errors": {
+      "import": {
+        "types": "./build/errors.d.mts",
+        "default": "./build/errors.mjs"
+      },
+      "require": {
+        "types": "./build/errors.d.ts",
+        "default": "./build/errors.cjs"
+      },
+      "default": "./build/errors.mjs"
+    },
+    "./pkce": {
+      "import": {
+        "types": "./build/pkce.d.mts",
+        "default": "./build/pkce.mjs"
+      },
+      "require": {
+        "types": "./build/pkce.d.ts",
+        "default": "./build/pkce.cjs"
+      },
+      "default": "./build/pkce.mjs"
+    },
+    "./version": {
+      "import": {
+        "types": "./build/version.d.mts",
+        "default": "./build/version.mjs"
+      },
+      "require": {
+        "types": "./build/version.d.ts",
+        "default": "./build/version.cjs"
+      },
+      "default": "./build/version.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "errors": [
+        "./build/errors.d.ts"
+      ],
+      "pkce": [
+        "./build/pkce.d.ts"
+      ],
+      "version": [
+        "./build/version.d.ts"
+      ]
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "build",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "sh ./scripts/prod-build.sh",
+    "dev": "sh ./scripts/dev-build.sh",
+    "lint": "eslint . --max-warnings 0 && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run --coverage",
+    "verify:build": "node ./scripts/verify-build.mjs",
+    "size": "node ./scripts/report-size.mjs",
+    "lint:package": "publint && attw --pack .",
+    "verify": "npm run lint && npm run typecheck && npm run test && npm run build && npm run verify:build && npm run size && npm run lint:package",
+    "prepublishOnly": "npm run verify"
+  },
+  "keywords": [
+    "handijit",
+    "api-client",
+    "fetch",
+    "zod",
+    "rfc9457",
+    "problem-details",
+    "bff",
+    "bearer-token",
+    "refresh-token",
+    "pkce",
+    "oauth",
+    "semver",
+    "electron"
+  ],
+  "peerDependencies": {
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@eslint/js": "^10.0.1",
+    "@rollup/plugin-typescript": "^12.3.0",
+    "@types/node": "^26.2.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "@vitest/coverage-v8": "^5.1.0",
+    "eslint": "^10.14.0",
+    "eslint-config-prettier": "^10.1.8",
+    "jsdom": "^31.0.0",
+    "prettier": "^3.9.10",
+    "publint": "^0.3.25",
+    "rollup": "^4.62.4",
+    "rollup-plugin-dts": "^6.5.1",
+    "tslib": "^2.8.1",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0",
+    "zod": "^4.6.7"
+  }
+}
