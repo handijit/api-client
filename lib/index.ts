@@ -16,6 +16,7 @@ import type {
   SendApiRequest,
 } from "./client/create-api-client";
 import type { FetchLike } from "./client/exchange.helper";
+import type { ApiHeaders } from "./client/headers.helper";
 import getUpdatePolicy from "./update-policy/get-update-policy";
 import type { GetUpdatePolicyOptions } from "./update-policy/get-update-policy";
 import { updatePolicySchema } from "./update-policy/update-policy.schemas";
@@ -25,6 +26,7 @@ export { createApiClient, getUpdatePolicy, updatePolicySchema };
 export type {
   ApiClient,
   ApiClientOptions,
+  ApiHeaders,
   ApiRequest,
   ApiTransport,
   BearerTransport,

@@ -24,7 +24,13 @@ type GetUpdatePolicyOptions = RequestOptions & {
 const getUpdatePolicy = async (
   client: ApiClient,
   path: string,
-  { query, auth = false, signal, timeoutMs }: GetUpdatePolicyOptions = {}
+  {
+    query,
+    auth = false,
+    signal,
+    timeoutMs,
+    headers,
+  }: GetUpdatePolicyOptions = {}
 ): Promise<UpdatePolicy> => {
   if (!isRecord(client) || typeof client.request !== "function") {
     throw new TypeError(
@@ -33,7 +39,7 @@ const getUpdatePolicy = async (
   }
   return client.request(
     { method: "GET", path, query, auth, schema: updatePolicySchema },
-    { signal, timeoutMs }
+    { signal, timeoutMs, headers }
   );
 };
 

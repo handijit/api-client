@@ -7,9 +7,8 @@ import {
   MAX_TIMEOUT_MS,
 } from "./client.constants";
 import type { FetchLike } from "./exchange.helper";
-
-/** A header value that cannot break out of its line: printable ASCII. */
-const HEADER_VALUE_PATTERN = /^[\x20-\x7E]+$/;
+import type { ApiHeaders } from "./headers.helper";
+import readHeaders, { HEADER_VALUE_PATTERN } from "./headers.helper";
 
 /** A same-origin base path such as `/api`: one leading slash (`//host` is another origin). */
 const BASE_PATH_PATTERN = /^\/(?!\/)[^?#\\]*$/;
@@ -63,6 +62,12 @@ type ApiClientOptions = {
   transport?: ApiTransport;
   /** The `User-Agent` header, e.g. `my-app/1.4.0 (macos; arm64)`. Only a main process or a server can set one; a browser ignores it. */
   userAgent?: string;
+  /**
+   * Headers sent with every request, e.g. `{ "Accept-Language": "tr" }`. They replace the
+   * client's own (`Accept`, `Content-Type`, `User-Agent`) and are replaced by a request's
+   * `headers`; `Authorization` and `Cookie` are refused on an authorized request. Default: none.
+   */
+  headers?: ApiHeaders;
   /** How long one attempt may take, in milliseconds, body included. Default: 15000. */
   timeoutMs?: number;
   /** How many times a `GET` is sent again after a network failure (0 to 5). Default: 2. */
@@ -75,6 +80,7 @@ type ClientSettings = {
   fetch: FetchLike;
   transport: ApiTransport | undefined;
   userAgent: string | undefined;
+  headers: Record<string, string>;
   timeoutMs: number;
   retries: number;
 };
@@ -189,6 +195,7 @@ const readClientOptions = (options: unknown): ClientSettings => {
     fetch: fetchFunction,
     transport: readTransport(options.transport),
     userAgent,
+    headers: readHeaders(options.headers, "createApiClient: options.headers"),
     // A limit or a count that is not one is not a setting; the documented default stands in.
     timeoutMs: isTimeout(timeoutMs) ? timeoutMs : DEFAULT_TIMEOUT_MS,
     retries:

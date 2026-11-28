@@ -82,6 +82,14 @@ describe("getUpdatePolicy", () => {
     expect(initOf(fetch, 1).headers.Authorization).toBe("Bearer t");
   });
 
+  test("should pass the headers on", async () => {
+    const fetch = fetchReturning(() => json(200, POLICY));
+    await getUpdatePolicy(createApiClient({ baseUrl: BASE_URL, fetch }), PATH, {
+      headers: { "X-Install-Id": "i-1" },
+    });
+    expect(initOf(fetch).headers["X-Install-Id"]).toBe("i-1");
+  });
+
   test("should reject an answer that is not a policy as a contract error", async () => {
     const fetch = fetchReturning(() => json(200, { latestVersion: "latest" }));
     await expect(

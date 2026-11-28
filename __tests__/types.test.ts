@@ -4,6 +4,7 @@ import { z } from "zod";
 import type {
   ApiClient,
   ApiClientOptions,
+  ApiHeaders,
   BearerTransport,
   UpdatePolicy,
   getUpdatePolicy,
@@ -71,6 +72,26 @@ describe("type surface", () => {
       transport: { type: "cookie" },
     };
     expect(createApiClient({ ...cookie, fetch })).toHaveProperty("request");
+  });
+
+  test("headers should be text, or undefined to leave one out", async () => {
+    expectTypeOf<ApiClientOptions["headers"]>().toEqualTypeOf<
+      ApiHeaders | undefined
+    >();
+    expectTypeOf<ApiHeaders>().toEqualTypeOf<
+      Readonly<Record<string, string | undefined>>
+    >();
+    await client.request(
+      { method: "GET", path: "/x" },
+      { headers: { "Idempotency-Key": "k-1", "X-Optional": undefined } }
+    );
+    const numeric = { "X-Count": 1 } as const;
+    const refused = client.request(
+      { method: "GET", path: "/x" },
+      // @ts-expect-error a header value is text
+      { headers: numeric }
+    );
+    await expect(refused).rejects.toThrow(TypeError);
   });
 
   test("a request should refuse an unknown method", async () => {

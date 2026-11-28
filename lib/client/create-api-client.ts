@@ -13,6 +13,11 @@ import type {
 import readClientOptions, { isTimeout } from "./client-options.helper";
 import { RETRY_BASE_DELAY_MS, RETRY_MAX_DELAY_MS } from "./client.constants";
 import exchange from "./exchange.helper";
+import type { ApiHeaders } from "./headers.helper";
+import readHeaders, {
+  findReservedHeader,
+  mergeHeaders,
+} from "./headers.helper";
 import interpret from "./interpret.helper";
 
 const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
@@ -32,6 +37,12 @@ type RequestOptions = {
   signal?: AbortSignal;
   /** How long one attempt of this call may take, in milliseconds. Default: the client's `timeoutMs`. */
   timeoutMs?: number;
+  /**
+   * Headers of this call, e.g. `{ "Idempotency-Key": key }`. They replace the client's headers
+   * and its defaults of the same name (whatever the case); an `undefined` one is left out.
+   * `Authorization` and `Cookie` are refused when the call carries the transport's credentials.
+   */
+  headers?: ApiHeaders;
 };
 
 /** A request to send (see `ApiClient.request`). */
@@ -86,6 +97,8 @@ type Prepared = {
   body: string | undefined;
   schema: ZodType | undefined;
   isAuthorized: boolean;
+  /** The client's and the call's headers, merged. */
+  headers: Record<string, string>;
   timeoutMs: number;
   signal: AbortSignal | undefined;
 };
@@ -176,6 +189,18 @@ const createApiClient = (options: ApiClientOptions): ApiClient => {
       );
     }
 
+    const headers = mergeHeaders(
+      settings.headers,
+      readHeaders(requestOptions?.headers, "request: options.headers")
+    );
+    // The transport owns the credentials: a second set would go out beside them or replace them.
+    const reserved = isAuthorized ? findReservedHeader(headers) : undefined;
+    if (reserved !== undefined) {
+      throw new TypeError(
+        `request: ${reserved} is set by the transport; send it only with auth: false (${path})`
+      );
+    }
+
     const parameters = new URLSearchParams();
     for (const [name, value] of Object.entries(query ?? {})) {
       if (value !== undefined) parameters.append(name, String(value));
@@ -189,6 +214,7 @@ const createApiClient = (options: ApiClientOptions): ApiClient => {
       body: body === undefined ? undefined : JSON.stringify(body),
       schema,
       isAuthorized,
+      headers,
       timeoutMs: isTimeout(requestOptions?.timeoutMs)
         ? requestOptions.timeoutMs
         : settings.timeoutMs,
@@ -211,14 +237,19 @@ const createApiClient = (options: ApiClientOptions): ApiClient => {
   ): Promise<unknown> => {
     const { method, path, body, timeoutMs, signal } = prepared;
     const { token } = credentials;
-    const headers: Record<string, string> = {
-      Accept: "application/json, application/problem+json",
-      ...(body !== undefined && { "Content-Type": "application/json" }),
-      ...(token !== undefined && { Authorization: `Bearer ${token}` }),
-      ...(settings.userAgent !== undefined && {
-        "User-Agent": settings.userAgent,
-      }),
-    };
+    // The defaults, then the caller's headers, then the credentials (which no caller header
+    // can name on an authorized request).
+    const headers = mergeHeaders(
+      {
+        Accept: "application/json, application/problem+json",
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...(settings.userAgent !== undefined && {
+          "User-Agent": settings.userAgent,
+        }),
+      },
+      prepared.headers,
+      token === undefined ? {} : { Authorization: `Bearer ${token}` }
+    );
     // Only a GET changes nothing on the server; whether anything else arrived is not known.
     const retries = method === "GET" ? settings.retries : 0;
 

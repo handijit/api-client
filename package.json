@@ -1,6 +1,6 @@
 {
   "name": "@handijitcom/api-client",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A typed, validated fetch client for Han Dijit services: RFC 9457 problem details as a typed error model that survives IPC, cookie (same-origin BFF) and bearer-token transports with a single-flight refresh, PKCE helpers and semantic version rules. Runs in Node, Electron and the browser on fetch and WebCrypto alone.",
   "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
   "license": "MIT",

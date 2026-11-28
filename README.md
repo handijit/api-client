@@ -100,6 +100,7 @@ as text and parses JSON.
 | `transport` | `ApiTransport` | none         | How authorized requests prove who is calling (below); without one every request is anonymous         |
 | `fetch`     | `FetchLike`    | global fetch | The `fetch` to send with; pass `net.fetch` in Electron's main process                                |
 | `userAgent` | `string`       | none         | The `User-Agent` header (printable ASCII); a browser ignores it                                      |
+| `headers`   | `ApiHeaders`   | none         | Headers sent with every request (see [Custom headers](#custom-headers))                              |
 | `timeoutMs` | `number`       | `15000`      | The limit of one attempt, body included; a value that is not 1 to 2³¹−1 ms falls back to the default |
 | `retries`   | `number`       | `2`          | How many times a `GET` is sent again after a network failure (0 to 5)                                |
 
@@ -131,13 +132,45 @@ credentials.
 | `schema` | `ZodType`                                                  | none                    | Validates the answer; without it the call resolves `void` |
 | `auth`   | `boolean`                                                  | `true` with a transport | Send the transport's credentials and refresh on a 401     |
 
-`options` takes `signal` (an `AbortSignal`) and `timeoutMs`. The promise resolves with
-`z.output` of the schema and rejects with an `ApiError`, or with a `TypeError` for a wrong call.
+`options` takes `signal` (an `AbortSignal`), `timeoutMs` and `headers` (see below). The promise
+resolves with `z.output` of the schema and rejects with an `ApiError`, or with a `TypeError` for a
+wrong call.
+
+#### Custom headers
+
+`ApiHeaders` is `Readonly<Record<string, string | undefined>>`; an `undefined` value is left out.
+
+```ts
+const api = createApiClient({
+  baseUrl: "/api",
+  transport: { type: "cookie" },
+  headers: { "Accept-Language": "tr" },
+});
+
+await api.request(
+  { method: "POST", path: "/orders", body: cart, schema: orderSchema },
+  { headers: { "Idempotency-Key": crypto.randomUUID() } }
+);
+```
+
+- Merge order: the client's defaults (`Accept`, `Content-Type`, `User-Agent`) → the client's
+  `headers` → the call's `headers` → the transport's `Authorization`. A later header replaces an
+  earlier one of the same name whatever its case, so a name is never sent twice.
+- `Authorization` and `Cookie` (any case) are reserved on an authorized call: the transport sends
+  the credentials, so a call that carries them and also names one of these headers rejects with
+  a `TypeError` before anything is sent. An anonymous call (`auth: false`, or a client without a
+  transport) may send its own, e.g. `Authorization: Basic …` to a third-party endpoint.
+- Names must be RFC 9110 tokens and values printable ASCII; one name given twice in one set (in
+  two spellings) is refused. A wrong client set throws at `createApiClient`, a wrong call set
+  rejects. Error messages name the header, never its value.
+- A retried `GET` and a request sent again after a refresh carry the same headers, so an
+  `Idempotency-Key` stays the same across those attempts. A browser drops the headers it
+  forbids (`Cookie`, `User-Agent`, …) on its own.
 
 #### `getUpdatePolicy(client, path, options?): Promise<UpdatePolicy>`
 
 `GET path` validated with `updatePolicySchema`. `options` takes `query`, `auth` (default
-`false`: a policy is public), `signal` and `timeoutMs`.
+`false`: a policy is public), `signal`, `timeoutMs` and `headers`.
 
 ```ts
 const policy = await getUpdatePolicy(
@@ -315,12 +348,12 @@ const challenge = await codeChallengeOf(verifier);
 
 `npm run size` (unminified output; Zod not included, it is the consumer's):
 
-| File                | Raw      | Gzip    | Brotli  |
-| ------------------- | -------- | ------- | ------- |
-| `build/index.mjs`   | 33.67 kB | 9.77 kB | 8.41 kB |
-| `build/errors.mjs`  | 10.41 kB | 3.07 kB | 2.57 kB |
-| `build/pkce.mjs`    | 5.33 kB  | 2.15 kB | 1.83 kB |
-| `build/version.mjs` | 6.39 kB  | 2.36 kB | 1.97 kB |
+| File                | Raw      | Gzip     | Brotli  |
+| ------------------- | -------- | -------- | ------- |
+| `build/index.mjs`   | 36.84 kB | 10.61 kB | 9.16 kB |
+| `build/errors.mjs`  | 10.41 kB | 3.07 kB  | 2.57 kB |
+| `build/pkce.mjs`    | 5.33 kB  | 2.15 kB  | 1.83 kB |
+| `build/version.mjs` | 6.39 kB  | 2.36 kB  | 1.97 kB |
 
 | Consumer                             | Resolves to                                   |
 | ------------------------------------ | --------------------------------------------- |
@@ -340,6 +373,8 @@ requests under one signal).
 - `error.code` is `ErrorCode | (string & {})`: the known codes autocomplete, any other is
   still a string.
 - A bearer transport without `getAccessToken` does not compile; neither does an unknown method.
+- `ApiHeaders` takes text values (or `undefined` to leave a header out); a number does not
+  compile.
 
 ## FAQ and troubleshooting
 

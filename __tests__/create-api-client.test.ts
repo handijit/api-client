@@ -296,6 +296,153 @@ describe("request on the wire", () => {
   });
 });
 
+describe("custom headers", () => {
+  const send = async (
+    options: Partial<ApiClientOptions>,
+    request: Partial<
+      Parameters<ReturnType<typeof createApiClient>["request"]>[0]
+    > = {},
+    headers?: Record<string, string | undefined>
+  ) => {
+    const fetch = fetchReturning(() => empty(204));
+    await clientWith(fetch, options).request(
+      { method: "POST", path: "/orders", body: {}, ...request },
+      { headers }
+    );
+    return initOf(fetch).headers;
+  };
+
+  test("should send the client's headers and the call's on top of the defaults", async () => {
+    expect(
+      await send(
+        { headers: { "Accept-Language": "tr", "X-Tenant": "beta" } },
+        {},
+        { "Idempotency-Key": "k-1", "X-Tenant": "beta-2" }
+      )
+    ).toEqual({
+      Accept: "application/json, application/problem+json",
+      "Content-Type": "application/json",
+      "Accept-Language": "tr",
+      "X-Tenant": "beta-2",
+      "Idempotency-Key": "k-1",
+    });
+  });
+
+  test("should let a header of another case replace a default, not join it", async () => {
+    const headers = await send(
+      { userAgent: "a/1", headers: { "user-agent": "b/2" } },
+      {},
+      { accept: "text/csv" }
+    );
+    expect(headers).toEqual({
+      accept: "text/csv",
+      "Content-Type": "application/json",
+      "user-agent": "b/2",
+    });
+  });
+
+  test("should leave out an undefined header", async () => {
+    expect(
+      await send(
+        {},
+        { method: "GET", body: undefined },
+        { "Idempotency-Key": undefined }
+      )
+    ).toEqual({ Accept: "application/json, application/problem+json" });
+  });
+
+  test("should send the same headers on every attempt", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    let calls = 0;
+    const fetch = fetchReturning(() => {
+      calls++;
+      if (calls === 1) throw new TypeError("fetch failed");
+      return empty(204);
+    });
+    vi.useFakeTimers();
+    const pending = clientWith(fetch).request(
+      { method: "GET", path: "/x" },
+      { headers: { "X-Request-Id": "r-1" } }
+    );
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(initOf(fetch, 0).headers["X-Request-Id"]).toBe("r-1");
+    expect(initOf(fetch, 1).headers["X-Request-Id"]).toBe("r-1");
+  });
+
+  test("should send the token and the call's headers together", async () => {
+    const headers = await send(
+      { transport: { type: "bearer", getAccessToken: () => "t-1" } },
+      {},
+      { "Idempotency-Key": "k-1" }
+    );
+    expect(headers).toMatchObject({
+      Authorization: "Bearer t-1",
+      "Idempotency-Key": "k-1",
+    });
+  });
+
+  test("should let an anonymous call carry its own Authorization", async () => {
+    expect(
+      await send(
+        { transport: { type: "bearer", getAccessToken: () => "t-1" } },
+        { auth: false },
+        { Authorization: "Basic dTpw" }
+      )
+    ).toMatchObject({ Authorization: "Basic dTpw" });
+    expect(await send({}, {}, { Cookie: "a=1" })).toMatchObject({
+      Cookie: "a=1",
+    });
+  });
+
+  test.each([
+    [
+      "the call's Authorization beside a bearer transport",
+      { transport: { type: "bearer", getAccessToken: () => "t-1" } },
+      { authorization: "Bearer other" },
+      "request: authorization is set by the transport; send it only with auth: false (/orders)",
+    ],
+    [
+      "the client's Cookie beside a cookie transport",
+      { transport: { type: "cookie" }, headers: { Cookie: "a=1" } },
+      undefined,
+      "request: Cookie is set by the transport; send it only with auth: false (/orders)",
+    ],
+  ] as const)("should refuse %s", async (_label, options, headers, message) => {
+    const fetch = fetchReturning(() => empty(204));
+    await expect(
+      clientWith(fetch, options as Partial<ApiClientOptions>).request(
+        { method: "POST", path: "/orders" },
+        { headers }
+      )
+    ).rejects.toThrow(new TypeError(message));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("should refuse wrong headers of a call as a rejection and of a client at once", async () => {
+    const fetch = fetchReturning(() => empty(204));
+    await expect(
+      clientWith(fetch).request(
+        { method: "GET", path: "/x" },
+        { headers: { "X-A": "1\n" } }
+      )
+    ).rejects.toThrow(
+      new TypeError(
+        "request: options.headers: the value of X-A must be a header value in printable ASCII, received a string that is not one"
+      )
+    );
+    expect(() =>
+      clientWith(fetch, {
+        headers: "X-A: 1",
+      } as unknown as Partial<ApiClientOptions>)
+    ).toThrow(
+      new TypeError(
+        "createApiClient: options.headers must be an object of header values, received string"
+      )
+    );
+  });
+});
+
 describe("answers", () => {
   test("should resolve with the validated body and drop unknown fields", async () => {
     const fetch = fetchReturning(() =>
