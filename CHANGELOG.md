@@ -7,6 +7,20 @@ and the package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
+### Added
+
+- `/pkce`: an `options.crypto` (`PkceCrypto`: `randomBytes`, `sha256`) on `createCodeVerifier`,
+  `createState` and `codeChallengeOf` replaces WebCrypto, for React Native's Hermes, which has
+  none: the app passes its native module's secure random source and SHA-256. A malformed option
+  is a `TypeError`; a source that returns the wrong number of bytes fails the call. Without the
+  option nothing changes. Types `PkceCrypto` and `PkceOptions` in `/pkce`.
+- React Native (Hermes) is a supported environment for every entry: a README "Environments"
+  table with its caveats, and a test that walks each entry's imports and fails on a DOM global,
+  Node, `Intl`, `FormData`, `URL.createObjectURL` or WebCrypto outside the fallback, and runs
+  `/pkce` without `globalThis.crypto`.
+
 ## [1.1.0] - 2026-11-28
 
 ### Added
@@ -80,6 +94,7 @@ refresh? }` for bearer tokens. Concurrent 401s share one `refresh()` call (singl
 - A `timeout` error with a `NaN`, zero or negative limit passed `isApiError` but did not
   survive JSON.
 
-[Unreleased]: https://github.com/handijit/api-client/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/handijit/api-client/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/handijit/api-client/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/handijit/api-client/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/handijit/api-client/releases/tag/v1.0.0

@@ -5,10 +5,12 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // Zod is not in these numbers: it is the consumer's peer.
 // index: 10 500 → 11 000 in 1.1.0 for custom headers (validation, case-insensitive merge,
 // reserved credentials headers): +0.84 kB gzip of unminified, commented output.
+// pkce: 2 400 → 3 100 in 1.2.0 for the injected cryptography of React Native (option checks,
+// fail-closed byte counts): +0.73 kB gzip of unminified, commented output.
 const GZIP_BUDGET_BYTES = {
   index: 11_000,
   errors: 3_400,
-  pkce: 2_400,
+  pkce: 3_100,
   version: 2_600,
 };
 

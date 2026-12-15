@@ -11,23 +11,24 @@ behind a same-origin BFF (httpOnly cookies) and in Electron's main process or a 
 tokens with a single-flight refresh). PKCE and semantic version helpers come with it.
 
 - **No runtime dependency.** `zod` (`^4`) is a peer dependency, and only the main entry uses it.
-- **Four entry points.** `.` (the client, 9.77 kB gzipped), `/errors` (3.07 kB), `/pkce`
-  (2.15 kB) and `/version` (2.36 kB). The last three load without Zod and without the client;
+- **Four entry points.** `.` (the client, 10.61 kB gzipped), `/errors` (3.07 kB), `/pkce`
+  (2.89 kB) and `/version` (2.36 kB). The last three load without Zod and without the client;
   a build check fails when one of them imports anything.
-- **One code base for Node 24+, Electron and the browser**, on `fetch`, WebCrypto and the web
-  globals that come with them. A lint rule keeps `node:*`, `process`, `Buffer`, `window` and
-  `document` out of the source.
+- **One code base for Node 24+, Electron, the browser and React Native (Hermes)**, on `fetch`,
+  WebCrypto (or injected cryptography on Hermes) and the web globals that come with them. A lint
+  rule keeps `node:*`, `process`, `Buffer`, `window` and `document` out of the source.
 - **Two transports, one refresh.** Concurrent requests that meet a 401 share one call of your
   `refresh()` hook and are each sent again once.
 - **ES modules and CommonJS**, with types for both (`attw` green in every resolution mode).
   Side-effect free.
-- **326 tests, 100% coverage** (statements, branches, functions, lines).
+- **371 tests, 100% coverage** (statements, branches, functions, lines).
 
 Ported from `@handijit/core` 1.1.0; see [Migrating from @handijit/core](#migrating-from-handijitcore).
 
 ## Table of contents
 
 - [Requirements](#requirements)
+- [Environments](#environments)
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [When to use it](#when-to-use-it)
@@ -46,7 +47,29 @@ Ported from `@handijit/core` 1.1.0; see [Migrating from @handijit/core](#migrati
 
 - Node.js 24 or newer, Electron, or an evergreen browser.
 - `zod` 4 for the main entry. `/errors`, `/pkce` and `/version` need nothing.
-- WebCrypto for `/pkce` (a browser exposes it in secure contexts only).
+- WebCrypto for `/pkce` (a browser exposes it in secure contexts only), or the cryptography you
+  pass as `options.crypto` (React Native).
+
+## Environments
+
+| Environment                        | Entries                                   | Notes                                                                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js 24+                        | all                                       |                                                                                                                                                                                           |
+| Electron (main, preload, renderer) | all; a preload takes no Zod entry         |                                                                                                                                                                                           |
+| Evergreen browsers                 | all                                       | `/pkce` on WebCrypto needs a secure context (https or localhost).                                                                                                                         |
+| React Native (Hermes)              | all (`.`, `/errors`, `/pkce`, `/version`) | Hermes has no WebCrypto: pass `options.crypto` to `createCodeVerifier`, `createState` and `codeChallengeOf` (1.2), see [React Native sign-in with PKCE](#react-native-sign-in-with-pkce). |
+
+What the React Native claim rests on: the source reaches no DOM global, nothing of Node, no
+`Intl`, no `FormData` and no `URL.createObjectURL`; the client needs only `fetch`,
+`AbortController`, `URL`, `URLSearchParams`, `TextEncoder` and timers, which React Native has. A
+test (`__tests__/react-native.test.ts`) walks each entry's imports and fails if one reaches what
+Hermes lacks, and runs `/pkce` with `globalThis.crypto` removed. Caveats:
+
+- React Native's `fetch` (the `whatwg-fetch` polyfill) turns `cache: "no-store"`, which the client sends, into an extra
+  `_=<timestamp>` query parameter on `GET` and `HEAD` requests. Servers that ignore unknown
+  parameters (Spring does) are unaffected.
+- `loopbackRedirectUri` is for a desktop program's loopback listener; a mobile app returns
+  through a universal link / app link or its own scheme instead.
 
 ## Installation
 
@@ -218,13 +241,19 @@ optional strings, so a value this package does not know is not a contract error.
 
 ### `/pkce`: sign-in values
 
-| Export                      | Description                                                                         |
-| --------------------------- | ----------------------------------------------------------------------------------- |
-| `createCodeVerifier()`      | 43 characters of unpadded base64url from 32 secure random bytes (RFC 7636 §4.1)     |
-| `codeChallengeOf(verifier)` | `Promise<string>`: the S256 challenge; a verifier outside RFC 7636 is a `TypeError` |
-| `createState()`             | 22 characters of unpadded base64url, for CSRF protection of the redirect            |
-| `loopbackRedirectUri(port)` | `http://127.0.0.1:<port>/callback`; a port outside 1024–65535 is a `RangeError`     |
-| `isLoopbackRedirectUri(v)`  | Whether a value is exactly that shape (no `localhost`, no query, no leading zero)   |
+| Export                                | Description                                                                         |
+| ------------------------------------- | ----------------------------------------------------------------------------------- |
+| `createCodeVerifier(options?)`        | 43 characters of unpadded base64url from 32 secure random bytes (RFC 7636 §4.1)     |
+| `codeChallengeOf(verifier, options?)` | `Promise<string>`: the S256 challenge; a verifier outside RFC 7636 is a `TypeError` |
+| `createState(options?)`               | 22 characters of unpadded base64url, for CSRF protection of the redirect            |
+| `loopbackRedirectUri(port)`           | `http://127.0.0.1:<port>/callback`; a port outside 1024–65535 is a `RangeError`     |
+| `isLoopbackRedirectUri(v)`            | Whether a value is exactly that shape (no `localhost`, no query, no leading zero)   |
+
+`options.crypto` (1.2, type `PkceCrypto`) replaces WebCrypto: `{ randomBytes(byteCount) }`
+returning that many secure random bytes (`Uint8Array` or `ArrayBuffer`) and
+`{ sha256(data) }` resolving to the 32-byte digest. Without it the functions use
+`globalThis.crypto`. A malformed option is a `TypeError`; a source that returns the wrong number
+of bytes is an `Error`, never a shorter value (fail closed). Types: `PkceCrypto`, `PkceOptions`.
 
 ### `/version`: versions and the update decision
 
@@ -313,6 +342,34 @@ const challenge = await codeChallengeOf(verifier);
 // state, then exchange the code with the verifier through client.request.
 ```
 
+### React Native sign-in with PKCE
+
+Hermes has no WebCrypto, so the random bytes and the hash come from the app's native module
+(iOS `SecRandomCopyBytes` and CommonCrypto, Android `SecureRandom` and `MessageDigest`), through
+its wrapper in `src/native`. Never patch `globalThis.crypto` and never use `Math.random`.
+
+```ts
+import type { PkceCrypto } from "@handijitcom/api-client/pkce";
+import {
+  codeChallengeOf,
+  createCodeVerifier,
+  createState,
+} from "@handijitcom/api-client/pkce";
+
+import nativeCrypto from "@/native/crypto"; // your Turbo Native Module's wrapper
+
+const crypto: PkceCrypto = {
+  randomBytes: (byteCount) => nativeCrypto.randomBytes(byteCount),
+  sha256: (data) => nativeCrypto.sha256(data),
+};
+
+const verifier = createCodeVerifier({ crypto });
+const state = createState({ crypto });
+const challenge = await codeChallengeOf(verifier, { crypto });
+// open the system browser (ASWebAuthenticationSession / Custom Tabs) with challenge and state;
+// on the return compare the state, then exchange the code with the verifier.
+```
+
 ## Semantics
 
 | What happens                              | `GET`                                                   | Everything else       |
@@ -352,7 +409,7 @@ const challenge = await codeChallengeOf(verifier);
 | ------------------- | -------- | -------- | ------- |
 | `build/index.mjs`   | 36.84 kB | 10.61 kB | 9.16 kB |
 | `build/errors.mjs`  | 10.41 kB | 3.07 kB  | 2.57 kB |
-| `build/pkce.mjs`    | 5.33 kB  | 2.15 kB  | 1.83 kB |
+| `build/pkce.mjs`    | 8.24 kB  | 2.89 kB  | 2.46 kB |
 | `build/version.mjs` | 6.39 kB  | 2.36 kB  | 1.97 kB |
 
 | Consumer                             | Resolves to                                   |
@@ -420,7 +477,7 @@ names the fields. Fix the schema or the service; do not catch and ignore it.
 
 ```sh
 npm install
-npm run verify      # lint + format, type-check, 326 tests with 100% coverage, build,
+npm run verify      # lint + format, type-check, 371 tests with 100% coverage, build,
                     # entry import check, size budgets, publint + attw
 npm run test:smoke  # install the packed tarball in a clean project and load every entry
 ```

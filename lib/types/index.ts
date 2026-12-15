@@ -135,6 +135,24 @@ type Version = {
 /** What an installed version should do about an update policy. */
 type UpdateStatus = "up-to-date" | "update-available" | "update-required";
 
+/**
+ * The cryptography PKCE needs, from a source other than WebCrypto. React Native's Hermes has no
+ * WebCrypto, so an app passes its native module's secure random source and SHA-256 (iOS
+ * `SecRandomCopyBytes` and CommonCrypto, Android `SecureRandom` and `MessageDigest`).
+ */
+type PkceCrypto = {
+  /** `byteCount` bytes from a cryptographically secure random source, never `Math.random`. */
+  randomBytes: (byteCount: number) => Uint8Array | ArrayBuffer;
+  /** The SHA-256 digest of `data`: 32 bytes. */
+  sha256: (data: Uint8Array) => Promise<Uint8Array | ArrayBuffer>;
+};
+
+/** The options of the `/pkce` functions that need cryptography. */
+type PkceOptions = {
+  /** The cryptography to use instead of WebCrypto (`globalThis.crypto`). */
+  crypto?: PkceCrypto;
+};
+
 export type {
   ApiAbortError,
   ApiContractError,
@@ -149,6 +167,8 @@ export type {
   ContractIssue,
   ErrorCode,
   JsonValue,
+  PkceCrypto,
+  PkceOptions,
   UpdateStatus,
   Version,
 };
